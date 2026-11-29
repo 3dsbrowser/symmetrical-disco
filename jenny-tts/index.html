@@ -73,7 +73,7 @@
     textarea::placeholder, input::placeholder { color: #9c95ae; }
     .presets, .actions { display: flex; flex-wrap: wrap; gap: 8px; }
     .presets { margin-top: 12px; }
-    button, .edge-launch {
+    button, .external-tool {
       min-height: 42px;
       border: 1px solid var(--border);
       border-radius: 12px;
@@ -95,7 +95,7 @@
     .actions { margin: 20px 0 10px; }
     .primary { min-width: 130px; color: #201330; background: var(--accent); border-color: var(--accent); }
     .primary:hover:not(:disabled) { background: #e3d7ff; }
-    .edge-launch { display: inline-flex; align-items: center; text-decoration: none; }
+    .external-tool { display: inline-flex; align-items: center; text-decoration: none; }
     .status { min-height: 2.9em; color: var(--muted); }
     .status[data-error] { color: #ffb9bb; }
     #edge-preview { white-space: pre-wrap; overflow-wrap: anywhere; background: #121019; border-radius: 10px; margin: 12px 0; padding: 12px; }
@@ -158,7 +158,7 @@
 
         <div class="actions">
           <button class="primary" id="speak" type="submit">Speak</button>
-          <a class="primary edge-launch" id="edge-launch" href="microsoft-edge:https://somethingisstillhere.xyz/jenny-tts/" hidden>Open in Microsoft Edge</a>
+          <a class="primary external-tool" id="external-tool" href="https://toolversal.com/tools/free-text-to-speech" target="_blank" rel="noopener noreferrer" hidden>Try Jenny on Toolversal</a>
           <button type="button" id="stop" disabled>Stop</button>
         </div>
         <p class="status" id="status" role="status">Checking for the Jenny voice in this browser…</p>
@@ -213,15 +213,11 @@
       const azure = get('azure');
       const region = get('region');
       const key = get('key');
-      const edgeLaunch = get('edge-launch');
+      const externalTool = get('external-tool');
       const edgePreview = get('edge-preview');
       const edgeTip = get('edge-tip');
       const speech = window.speechSynthesis;
       const isDesktopEdge = /\bEdg\//.test(navigator.userAgent);
-      if (!/\bWindows\b/.test(navigator.userAgent)) {
-        edgeLaunch.href = 'https://www.microsoft.com/edge/download';
-        edgeLaunch.textContent = 'Get Microsoft Edge';
-      }
 
       const examples = {
         intro: script.value,
@@ -270,13 +266,14 @@
         get('voice-controls').hidden = !canSpeak;
         speak.hidden = !canSpeak && !isDesktopEdge;
         speak.textContent = canSpeak ? 'Speak' : 'Select for Read Aloud';
-        edgeLaunch.hidden = canSpeak || isDesktopEdge;
+        externalTool.hidden = canSpeak || isDesktopEdge;
         if (canSpeak) hideEdgePreview();
         updatePlayback();
         if (currentJob || utterance || clipUrl) return;
         if (usingAzure) announce('Enter your Azure Speech region and key to generate audio.');
         else if (voice) announce('Jenny is available in this browser. No account needed.');
-        else announce('Use Microsoft Edge Read Aloud to try your text for free. No account or card needed.');
+        else if (isDesktopEdge) announce('Use Microsoft Edge Read Aloud to try your text for free. No account or card needed.');
+        else announce('Paste your text into Toolversal and click Generate Speech. Jenny is selected by default. No account or card needed.');
       }
 
       function updateControls() {
