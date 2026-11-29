@@ -1,0 +1,455 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="description" content="Try TikTok text-to-speech voices, preview samples, and download MP3 clips.">
+  <title>TikTok Text to Speech</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font-family: system-ui, sans-serif;
+      color: #eff4f3;
+      background: #101716;
+      --muted: #aebeba;
+      --line: #3a4a46;
+      --panel: #17211f;
+      --accent: #a9efd4;
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body { margin: 0; }
+    main { max-width: 1060px; margin: 0 auto; padding: clamp(24px, 5vw, 56px) 18px; }
+    header { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 20px; margin-bottom: 26px; }
+    h1, h2, p { margin: 0; }
+    h1 { font-size: clamp(2.3rem, 6.7vw, 4.25rem); line-height: 1.03; letter-spacing: -.062em; }
+    h2 { font-size: 1.05rem; }
+    p { line-height: 1.55; }
+    .subtitle { margin-top: 10px; color: var(--muted); }
+    .signal { width: clamp(105px, 24vw, 252px); height: 86px; display: flex; gap: 4px; align-items: center; }
+    .signal span { flex: 1; min-width: 0; height: var(--level); border-radius: 8px; background: linear-gradient(#a9efd4, #3a8878); }
+    .signal span:nth-child(3n) { background: linear-gradient(#f7beab, #a4786b); }
+    .signal[data-playing] span { animation: wave .8s ease-in-out infinite alternate; animation-delay: var(--delay); }
+    @keyframes wave { from { transform: scaleY(.45); } to { transform: scaleY(1.15); } }
+    @media (prefers-reduced-motion: reduce) { .signal[data-playing] span { animation: none; } }
+    .layout { display: grid; grid-template-columns: 1.5fr 1fr; gap: 14px; }
+    .panel { min-width: 0; padding: clamp(16px, 3vw, 24px); background: var(--panel); border: 1px solid var(--line); border-radius: 18px; }
+    .row, .actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+    .row { justify-content: space-between; }
+    label { font-weight: 675; }
+    textarea, select, button, .button { font: inherit; }
+    textarea, select {
+      display: block;
+      width: 100%;
+      margin: 10px 0 12px;
+      padding: 12px;
+      color: inherit;
+      background: #101917;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+    }
+    textarea { min-height: 194px; line-height: 1.6; resize: vertical; }
+    select { text-overflow: ellipsis; }
+    input, textarea, select, button, .button, audio { outline-offset: 3px; }
+    :focus-visible { outline: 2px solid var(--accent); }
+    button, .button {
+      display: inline-flex;
+      min-height: 41px;
+      align-items: center;
+      justify-content: center;
+      padding: 7px 12px;
+      background: #21302c;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      color: #eff4f3;
+      font-weight: 620;
+      text-decoration: none;
+      cursor: pointer;
+    }
+    button:disabled { opacity: .48; cursor: default; }
+    button:hover:not(:disabled), .button:hover { border-color: var(--accent); }
+    .primary { color: #14261f; background: var(--accent); border-color: var(--accent); }
+    .preset { font-size: .84rem; min-height: 34px; }
+    .muted, .info, footer { color: var(--muted); font-size: .88rem; }
+    #count { font-variant-numeric: tabular-nums; }
+    #count[data-over], #status[data-error] { color: #ffc3b1; }
+    .voice-meta { min-height: 1.7rem; margin-bottom: 8px; }
+    .voice-meta code { overflow-wrap: anywhere; }
+    .playback { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--line); }
+    .playback h2 { margin-bottom: 5px; }
+    audio { display: block; width: 100%; min-width: 0; margin: 10px 0; }
+    #status { min-height: 2.7em; margin-top: 8px; }
+    footer { margin-top: 16px; }
+    a { color: var(--accent); text-underline-offset: 3px; }
+    @media (max-width: 690px) {
+      header { grid-template-columns: minmax(0, 1fr); gap: 8px; margin-bottom: 16px; }
+      .signal { height: 45px; transform: scaleY(.52); }
+      .layout { grid-template-columns: minmax(0, 1fr); }
+      textarea { min-height: 142px; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <div>
+        <h1>TikTok text to speech</h1>
+        <p class="subtitle">Try a voice, turn your text into a clip, and download the MP3.</p>
+      </div>
+      <div class="signal" id="signal" aria-hidden="true"></div>
+    </header>
+    <form id="studio" class="layout">
+      <section class="panel" aria-labelledby="text-label">
+        <div class="row">
+          <label id="text-label" for="text">Your text</label>
+          <span id="count" class="muted">0 / 300 bytes</span>
+        </div>
+        <textarea id="text" required aria-describedby="count" placeholder="Type or paste a short script…">Hello! This is a quick test of the TikTok voice. Which voice should we try next?</textarea>
+        <div class="actions" aria-label="Example text">
+          <button type="button" class="preset" data-example="intro">Introduction</button>
+          <button type="button" class="preset" data-example="story">Short story</button>
+          <button type="button" class="preset" data-example="numbers">Numbers</button>
+          <button type="button" class="preset" data-example="clear">Clear</button>
+        </div>
+      </section>
+
+      <section class="panel" aria-labelledby="voice-label">
+        <label id="voice-label" for="voice">Voice</label>
+        <select id="voice"></select>
+        <div class="voice-meta muted"><code id="voice-id"></code></div>
+        <div class="actions">
+          <button class="primary" id="generate" type="submit">Generate MP3</button>
+          <button id="preview" type="button">Play sample</button>
+          <button id="cancel" type="button" hidden>Cancel</button>
+        </div>
+        <p id="status" class="info" role="status">No account needed.</p>
+        <div class="playback" id="playback" hidden>
+          <h2 id="clip-label">Audio</h2>
+          <p id="clip-voice" class="muted"></p>
+          <audio id="audio" controls preload="none" aria-labelledby="clip-label"></audio>
+          <a class="button" id="download" download hidden>Download MP3</a>
+        </div>
+      </section>
+    </form>
+    <footer>
+      <p>Custom text is sent to Ottsy for generation. Voice catalog and samples from <a href="https://github.com/markrzv/tiktok-voice-tts/tree/main">markrzv/tiktok-voice-tts</a>.</p>
+    </footer>
+    <noscript><p>Enable JavaScript to generate speech and preview voices.</p></noscript>
+  </main>
+
+  <!--
+  Voice catalog and request format adapted from https://github.com/markrzv/tiktok-voice-tts
+
+  MIT License
+
+  Copyright (c) 2024 markrzv
+
+  Permission is hereby granted, free of charge, to any person obtaining a copy
+  of this software and associated documentation files (the "Software"), to deal
+  in the Software without restriction, including without limitation the rights
+  to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+  copies of the Software, and to permit persons to whom the Software is
+  furnished to do so, subject to the following conditions:
+
+  The above copyright notice and this permission notice shall be included in all
+  copies or substantial portions of the Software.
+
+  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+  IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+  FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+  AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+  LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+  OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+  SOFTWARE.
+  -->
+
+  <script>
+    (() => {
+      'use strict';
+
+      const voices = {
+        "English": [
+          ["en_au_001","English (Australia) · Female 1"],
+          ["en_au_002","English (Australia) · Male 1"],
+          ["en_uk_001","English (UK) · Male 1"],
+          ["en_uk_003","English (UK) · Male 2"],
+          ["en_us_001","English (US) · Female 1"],
+          ["en_us_002","English (US) · Female 2"],
+          ["en_us_006","English (US) · Male 1"],
+          ["en_us_007","English (US) · Male 2"],
+          ["en_us_009","English (US) · Male 3"],
+          ["en_us_010","English (US) · Male 4"],
+          ["en_male_jomboy","Jomboy"],
+          ["en_male_cody","Cody"],
+          ["en_female_samc","Samc"],
+          ["en_female_makeup","Makeup"],
+          ["en_female_richgirl","Richgirl"],
+          ["en_male_grinch","Grinch"],
+          ["en_male_deadpool","Deadpool"],
+          ["en_male_jarvis","Jarvis"],
+          ["en_male_ashmagic","Ashmagic"],
+          ["en_male_olantekkers","Olanterkkers"],
+          ["en_male_ukneighbor","UK Neighbor"],
+          ["en_male_ukbutler","UK Butler"],
+          ["en_female_shenna","Shenna"],
+          ["en_female_pansino","Pansino"],
+          ["en_male_trevor","Trevor"],
+          ["en_female_betty","Betty"],
+          ["en_male_cupid","Cupid"],
+          ["en_female_grandma","Grandma"],
+          ["en_male_m2_xhxs_m03_christmas","Christmas"],
+          ["en_male_santa_narration","Santa Narration"],
+          ["en_male_sing_deep_jingle","Sing Deep Jingle"],
+          ["en_male_santa_effect","Santa Effect"],
+          ["en_female_ht_f08_newyear","New Year"],
+          ["en_male_wizard","Wizard"],
+          ["en_female_ht_f08_halloween","Halloween"]
+        ],
+        "Character voices": [
+          ["en_us_ghostface","Ghostface"],
+          ["en_us_chewbacca","Chewbacca"],
+          ["en_us_c3po","C-3PO"],
+          ["en_us_stitch","Stitch"],
+          ["en_us_stormtrooper","Stormtrooper"],
+          ["en_us_rocket","Rocket"],
+          ["en_female_madam_leota","Madame Leota"],
+          ["en_male_ghosthost","Ghost Host"],
+          ["en_male_pirate","Pirate"]
+        ],
+        "European languages": [
+          ["fr_001","French · Male 1"],
+          ["fr_002","French · Male 2"],
+          ["de_001","German · Female"],
+          ["de_002","German · Male"],
+          ["es_002","Spanish · Male"]
+        ],
+        "Spanish and Portuguese": [
+          ["es_mx_002","Spanish (Mexico) · Male"],
+          ["br_001","Portuguese (Brazil) · Female 1"],
+          ["br_003","Portuguese (Brazil) · Female 2"],
+          ["br_004","Portuguese (Brazil) · Female 3"],
+          ["br_005","Portuguese (Brazil) · Male"],
+          ["bp_female_ivete","Portuguese (Brazil) · Female Ivete"],
+          ["bp_female_ludmilla","Portuguese (Brazil) · Female Ludmilla"],
+          ["pt_female_lhays","Portuguese (Portugal) · Female Lhays"],
+          ["pt_female_laizza","Portuguese (Portugal) · Female Laizza"],
+          ["pt_male_bueno","Portuguese (Portugal) · Male Bueno"]
+        ],
+        "Asian languages": [
+          ["id_001","Indonesian · Female"],
+          ["jp_001","Japanese · Female 1"],
+          ["jp_003","Japanese · Female 2"],
+          ["jp_005","Japanese · Female 3"],
+          ["jp_006","Japanese · Male"],
+          ["kr_002","Korean · Male 1"],
+          ["kr_003","Korean · Female"],
+          ["kr_004","Korean · Male 2"],
+          ["jp_female_fujicochan","Japanese · Female Fujicochan"],
+          ["jp_female_hasegawariona","Japanese · Female Hasegawariona"],
+          ["jp_male_keiichinakano","Japanese · Male Keiichinakano"],
+          ["jp_female_oomaeaika","Japanese · Female Oomaeaiika"],
+          ["jp_male_yujinchigusa","Japanese · Male Yujinchigusa"],
+          ["jp_female_shirou","Japanese · Female Shirou"],
+          ["jp_male_tamawakazuki","Japanese · Male Tamawakazuki"],
+          ["jp_female_kaorishoji","Japanese · Female Kaorishoji"],
+          ["jp_female_yagishaki","Japanese · Female Yagishaki"],
+          ["jp_male_hikakin","Japanese · Male Hikakin"],
+          ["jp_female_rei","Japanese · Female Rei"],
+          ["jp_male_shuichiro","Japanese · Male Shuichiro"],
+          ["jp_male_matsudake","Japanese · Male Matsudake"],
+          ["jp_female_machikoriiita","Japanese · Female Machikoriiita"],
+          ["jp_male_matsuo","Japanese · Male Matsuo"],
+          ["jp_male_osada","Japanese · Male Osada"]
+        ],
+        "Singing": [
+          ["en_female_f08_salut_damour","Alto"],
+          ["en_male_m03_lobby","Tenor"],
+          ["en_female_f08_warmy_breeze","Warmy Breeze"],
+          ["en_male_m03_sunshine_soon","Sunshine Soon"],
+          ["en_female_ht_f08_glorious","Glorious"],
+          ["en_male_sing_funny_it_goes_up","It Goes Up"],
+          ["en_male_m2_xhxs_m03_silly","Chipmunk"],
+          ["en_female_ht_f08_wonderful_world","Wonderful World"],
+          ["en_male_sing_funny_thanksgiving","Funny Thanksgiving"]
+        ],
+        "Narration and effects": [
+          ["en_male_narration","Narrator"],
+          ["en_male_funny","Funny"],
+          ["en_female_emotional","Emotional"]
+        ]
+      };
+      const sampleVoices = new Set([
+        "br_001", "br_003", "br_004", "br_005", "de_001",
+        "de_002", "en_au_001", "en_au_002", "en_female_emotional", "en_female_f08_salut_damour",
+        "en_female_f08_warmy_breeze", "en_male_funny", "en_male_m03_lobby", "en_male_m03_sunshine_soon", "en_male_narration",
+        "en_uk_001", "en_uk_003", "en_us_001", "en_us_002", "en_us_006",
+        "en_us_007", "en_us_009", "en_us_010", "en_us_c3po", "en_us_chewbacca",
+        "en_us_ghostface", "en_us_rocket", "en_us_stitch", "en_us_stormtrooper", "es_002",
+        "es_mx_002", "fr_001", "fr_002", "id_001", "jp_001",
+        "jp_003", "jp_005", "jp_006", "kr_002", "kr_003",
+        "kr_004"
+      ]);
+      const sampleBase = 'https://raw.githubusercontent.com/markrzv/tiktok-voice-tts/ed3ab710bba9bd7a79b7bfd3d2669ed307871b40/samples/';
+      const endpoint = 'https://ottsy.weilbyte.dev/api/generation';
+      const limit = 300;
+      const encoder = new TextEncoder();
+      const get = (id) => document.getElementById(id);
+      const text = get('text');
+      const voice = get('voice');
+      const generate = get('generate');
+      const preview = get('preview');
+      const cancel = get('cancel');
+      const audio = get('audio');
+      const download = get('download');
+      const signal = get('signal');
+      let activeJob = null;
+      let clipUrl = null;
+
+      const examples = {
+        intro: text.value,
+        story: 'Just as the elevator reached the top floor, the lights went out. Then someone knocked from inside the wall.',
+        numbers: 'Reminder, your appointment is at 3:45 p.m. on November 28. The total is $12.99.',
+        clear: ''
+      };
+
+      for (const [group, options] of Object.entries(voices)) {
+        const container = document.createElement('optgroup');
+        container.label = group;
+        for (const [id, label] of options) container.append(new Option(label, id));
+        voice.append(container);
+      }
+      voice.value = 'en_us_001';
+
+      [20, 38, 28, 56, 43, 72, 58, 83, 60, 36, 55, 72, 46, 64, 38, 49, 27, 36, 20, 28].forEach((height, index) => {
+        const bar = document.createElement('span');
+        bar.style.setProperty('--level', height + 'px');
+        bar.style.setProperty('--delay', (index % 7) * -95 + 'ms');
+        signal.append(bar);
+      });
+
+      function announce(message, error = false) {
+        const status = get('status');
+        status.textContent = message;
+        status.toggleAttribute('data-error', error);
+      }
+
+      function updateControls() {
+        const size = encoder.encode(text.value.trim()).length;
+        const tooLong = size > limit;
+        const count = get('count');
+        count.textContent = size + ' / ' + limit + ' bytes';
+        count.toggleAttribute('data-over', tooLong);
+        text.setCustomValidity(tooLong ? 'Shorten your text to 300 UTF-8 bytes.' : '');
+        generate.disabled = Boolean(activeJob) || size === 0 || tooLong;
+        preview.disabled = Boolean(activeJob) || !sampleVoices.has(voice.value);
+        cancel.hidden = !activeJob;
+        get('voice-id').textContent = voice.value + (sampleVoices.has(voice.value) ? '' : ' · No recorded sample');
+      }
+
+      function showClip(source, label, voiceLabel, isGenerated) {
+        audio.pause();
+        if (clipUrl) URL.revokeObjectURL(clipUrl);
+        clipUrl = isGenerated ? source : null;
+        audio.src = source;
+        get('clip-label').textContent = label;
+        get('clip-voice').textContent = voiceLabel;
+        download.hidden = !isGenerated;
+        if (isGenerated) download.href = source;
+        else download.removeAttribute('href');
+        get('playback').hidden = false;
+        audio.play().catch(() => {});
+      }
+
+      function decodeMp3(base64) {
+        if (typeof base64 !== 'string' || !base64) throw new Error('Missing audio');
+        const bytes = Uint8Array.from(atob(base64), (character) => character.charCodeAt(0));
+        const hasTag = bytes[0] === 73 && bytes[1] === 68 && bytes[2] === 51;
+        const hasFrame = bytes[0] === 255 && (bytes[1] & 224) === 224;
+        if (bytes.length < 16 || (!hasTag && !hasFrame)) throw new Error('Unexpected audio data');
+        return new Blob([bytes], { type: 'audio/mpeg' });
+      }
+
+      async function synthesize(event) {
+        event.preventDefault();
+        const content = text.value.trim();
+        const size = encoder.encode(content).length;
+        if (activeJob || !size || size > limit) return;
+
+        const id = voice.value;
+        const label = voice.selectedOptions[0].text;
+        const request = new AbortController();
+        activeJob = request;
+        const timeout = setTimeout(() => request.abort(), 20000);
+        updateControls();
+        announce('Generating your clip…');
+        try {
+          const response = await fetch(endpoint, {
+            method: 'POST',
+            credentials: 'omit',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ text: content, voice: id }),
+            signal: request.signal
+          });
+          if (activeJob !== request) return;
+          if (response.status === 429) {
+            announce('The speech service is rate limited. Try again later.', true);
+            return;
+          }
+          if (!response.ok) {
+            announce('The service couldn’t generate this voice. Try a different voice or text.', true);
+            return;
+          }
+          const result = await response.json();
+          if (activeJob !== request) return;
+          const mp3 = decodeMp3(result.data);
+          download.download = 'tiktok-' + id + '.mp3';
+          showClip(URL.createObjectURL(mp3), 'Generated clip', label, true);
+          announce('Your MP3 is ready.');
+        } catch (error) {
+          if (activeJob !== request) return;
+          announce(error.name === 'AbortError'
+            ? 'Generation timed out. Try again in a moment.'
+            : 'No audio came back. Try another voice or check your connection.', true);
+        } finally {
+          clearTimeout(timeout);
+          if (activeJob === request) {
+            activeJob = null;
+            updateControls();
+          }
+        }
+      }
+
+      get('studio').addEventListener('submit', synthesize);
+      cancel.addEventListener('click', () => {
+        const request = activeJob;
+        activeJob = null;
+        request?.abort();
+        announce('Generation canceled.');
+        updateControls();
+        generate.focus();
+      });
+      preview.addEventListener('click', () => {
+        const id = voice.value;
+        if (activeJob || !sampleVoices.has(id)) return;
+        showClip(sampleBase + encodeURIComponent(id) + '.mp3', 'Recorded sample', voice.selectedOptions[0].text, false);
+        announce('Playing the project’s sample.');
+      });
+      audio.addEventListener('play', () => signal.setAttribute('data-playing', ''));
+      audio.addEventListener('pause', () => signal.removeAttribute('data-playing'));
+      audio.addEventListener('ended', () => signal.removeAttribute('data-playing'));
+      audio.addEventListener('error', () => announce('The audio couldn’t be loaded.', true));
+      text.addEventListener('input', updateControls);
+      voice.addEventListener('change', updateControls);
+      document.querySelectorAll('[data-example]').forEach((button) => {
+        button.addEventListener('click', () => {
+          text.value = examples[button.dataset.example];
+          updateControls();
+          text.focus();
+        });
+      });
+      updateControls();
+    })();
+  </script>
+</body>
+</html>
