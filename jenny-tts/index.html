@@ -73,7 +73,7 @@
     textarea::placeholder, input::placeholder { color: #9c95ae; }
     .presets, .actions { display: flex; flex-wrap: wrap; gap: 8px; }
     .presets { margin-top: 12px; }
-    button {
+    button, .edge-launch {
       min-height: 42px;
       border: 1px solid var(--border);
       border-radius: 12px;
@@ -95,9 +95,9 @@
     .actions { margin: 20px 0 10px; }
     .primary { min-width: 130px; color: #201330; background: var(--accent); border-color: var(--accent); }
     .primary:hover:not(:disabled) { background: #e3d7ff; }
+    .edge-launch { display: inline-flex; align-items: center; text-decoration: none; }
     .status { min-height: 2.9em; color: var(--muted); }
     .status[data-error] { color: #ffb9bb; }
-    .status + button { margin-top: 2px; }
     #edge-preview { white-space: pre-wrap; overflow-wrap: anywhere; background: #121019; border-radius: 10px; margin: 12px 0; padding: 12px; }
     #edge-tip { margin-top: 10px; }
     details { border-top: 1px solid var(--border); margin-top: 14px; padding-top: 13px; }
@@ -145,7 +145,7 @@
           <button type="button" id="clear">Clear</button>
         </div>
 
-        <div class="controls">
+        <div class="controls" id="voice-controls">
           <div>
             <div class="field-row"><label for="rate">Speed</label><output id="rate-value" for="rate">1.00×</output></div>
             <input id="rate" type="range" min="50" max="150" value="100" step="5">
@@ -157,12 +157,12 @@
         </div>
 
         <div class="actions">
-          <button class="primary" type="submit">Speak</button>
+          <button class="primary" id="speak" type="submit">Speak</button>
+          <a class="primary edge-launch" id="edge-launch" href="microsoft-edge:https://somethingisstillhere.xyz/jenny-tts/" hidden>Open in Microsoft Edge</a>
           <button type="button" id="stop" disabled>Stop</button>
         </div>
         <p class="status" id="status" role="status">Checking for the Jenny voice in this browser…</p>
-        <button type="button" id="edge-select" hidden>Select text for Edge Read aloud</button>
-        <p class="hint" id="edge-tip" hidden>Right-click the selected text below, choose <strong>Read aloud selection</strong>, then choose <strong>Microsoft Jenny Online (Natural)</strong> in Voice options. Adjust speed in Edge.</p>
+        <p class="hint" id="edge-tip" hidden>Right-click the selected text below and choose <strong>Read aloud selection</strong>. In <strong>Voice options</strong>, choose <strong>Microsoft Jenny Online (Natural)</strong>.</p>
         <p id="edge-preview" hidden></p>
         <div class="generated" id="generated" hidden>
           <span>Generated audio</span>
@@ -170,8 +170,8 @@
         </div>
 
         <details id="azure">
-          <summary>Azure Speech settings</summary>
-          <p class="hint">Use an Azure Speech resource to speak your text on any supported browser. Your key is kept in this tab and sent to Microsoft to generate speech.</p>
+          <summary>Optional Azure Speech settings</summary>
+          <p class="hint">If you already have an Azure Speech resource, enter its region and key to generate audio directly. Your key is kept in this tab and sent to Microsoft to generate speech.</p>
           <div class="credentials">
             <label>Resource region
               <input class="credential" id="region" type="text" placeholder="e.g. eastus" autocapitalize="none" autocomplete="off" spellcheck="false">
@@ -206,17 +206,22 @@
       const script = get('script');
       const rate = get('rate');
       const pitch = get('pitch');
+      const speak = get('speak');
       const stop = get('stop');
       const output = get('output');
       const sample = get('sample');
       const azure = get('azure');
       const region = get('region');
       const key = get('key');
-      const edgeSelect = get('edge-select');
+      const edgeLaunch = get('edge-launch');
       const edgePreview = get('edge-preview');
       const edgeTip = get('edge-tip');
       const speech = window.speechSynthesis;
       const isDesktopEdge = /\bEdg\//.test(navigator.userAgent);
+      if (!/\bWindows\b/.test(navigator.userAgent)) {
+        edgeLaunch.href = 'https://www.microsoft.com/edge/download';
+        edgeLaunch.textContent = 'Get Microsoft Edge';
+      }
 
       const examples = {
         intro: script.value,
@@ -228,6 +233,7 @@
       let utterance = null;
       let clipUrl = null;
       let sdkPromise = null;
+      let browserPlaybackFailed = false;
 
       const waveHeights = [14, 22, 13, 31, 44, 26, 47, 66, 40, 76, 95, 55, 33, 53, 83, 66, 38, 60, 79, 52, 37, 28, 46, 31, 17, 26, 13, 19];
       waveHeights.forEach((height, index) => {
@@ -245,6 +251,7 @@
       }
 
       function browserVoice() {
+        if (browserPlaybackFailed) return undefined;
         return speech?.getVoices().find((voice) => {
           const names = [voice.name, voice.voiceURI];
           const exactId = names.some((name) =>
@@ -258,11 +265,18 @@
 
       function showVoiceAvailability() {
         const voice = browserVoice();
-        edgeSelect.hidden = !isDesktopEdge || Boolean(voice);
+        const usingAzure = Boolean(region.value.trim() || key.value.trim());
+        const canSpeak = Boolean(voice) || usingAzure;
+        get('voice-controls').hidden = !canSpeak;
+        speak.hidden = !canSpeak && !isDesktopEdge;
+        speak.textContent = canSpeak ? 'Speak' : 'Select for Read Aloud';
+        edgeLaunch.hidden = canSpeak || isDesktopEdge;
+        if (canSpeak) hideEdgePreview();
+        updatePlayback();
         if (currentJob || utterance || clipUrl) return;
-        if (voice) announce('Jenny is available in this browser.');
-        else if (isDesktopEdge) announce('Use Edge Read aloud or enter Azure settings to speak your text.');
-        else announce('Add Azure Speech settings to speak your text in this browser.');
+        if (usingAzure) announce('Enter your Azure Speech region and key to generate audio.');
+        else if (voice) announce('Jenny is available in this browser. No account needed.');
+        else announce('Use Microsoft Edge Read Aloud to try your text for free. No account or card needed.');
       }
 
       function updateControls() {
@@ -276,6 +290,7 @@
       function updatePlayback() {
         const speaking = Boolean(utterance) || !output.paused;
         stop.disabled = !currentJob && !speaking;
+        stop.hidden = get('voice-controls').hidden && stop.disabled;
         get('hero').toggleAttribute('data-playing', speaking || !sample.paused);
       }
 
@@ -325,12 +340,18 @@
           if (utterance === spoken) announce('Jenny is speaking…');
         };
         spoken.onend = () => finish('Finished speaking.');
-        spoken.onerror = () => finish('Browser playback failed. Try Azure Speech settings.', true);
+        const handleError = () => {
+          if (utterance !== spoken) return;
+          if (isDesktopEdge) browserPlaybackFailed = true;
+          finish('Browser playback failed. Try Edge Read Aloud or Azure Speech.', true);
+          if (isDesktopEdge) showVoiceAvailability();
+        };
+        spoken.onerror = handleError;
         try {
           speech.speak(spoken);
           announce('Starting Jenny…');
         } catch {
-          finish('Browser playback failed. Try Azure Speech settings.', true);
+          handleError();
         }
         updatePlayback();
       }
@@ -437,17 +458,18 @@
         const resourceKey = key.value.trim();
         const voice = browserVoice();
 
-        if (resourceRegion || resourceKey || !voice) {
-          if (!resourceRegion && !resourceKey && !voice && isDesktopEdge) {
-            announce('Choose Edge Read aloud below or add an Azure Speech region and key.');
-            return;
-          }
-          if (!/^[a-z0-9]+$/.test(resourceRegion) || !resourceKey) {
+        const usingAzure = Boolean(resourceRegion || resourceKey);
+        if (usingAzure) {
+          const validRegion = /^[a-z0-9]+$/.test(resourceRegion);
+          if (!validRegion || !resourceKey) {
             azure.open = true;
-            announce('Enter your Azure Speech region and resource key, or clear both to use an available browser voice.', true);
-            (!/^[a-z0-9]+$/.test(resourceRegion) ? region : key).focus();
+            announce('Enter both your Azure Speech region and resource key, or clear them to use the free option.', true);
+            (validRegion ? key : region).focus();
             return;
           }
+        } else if (!voice) {
+          if (isDesktopEdge) selectForEdge(text);
+          return;
         }
 
         sample.pause();
@@ -462,13 +484,9 @@
         announce('Stopped.');
       });
 
-      edgeSelect.addEventListener('click', () => {
-        const text = script.value.trim();
-        if (!text) {
-          announce('Enter some text for Jenny to read.', true);
-          script.focus();
-          return;
-        }
+      function selectForEdge(text) {
+        sample.pause();
+        stopCustomPlayback();
         edgeTip.hidden = false;
         edgePreview.hidden = false;
         edgePreview.textContent = text;
@@ -477,7 +495,14 @@
         range.selectNodeContents(edgePreview);
         selection.removeAllRanges();
         selection.addRange(range);
-      });
+        edgePreview.scrollIntoView({ block: 'nearest' });
+        announce('Text selected for Edge Read Aloud.');
+      }
+
+      function hideEdgePreview() {
+        edgeTip.hidden = true;
+        edgePreview.hidden = true;
+      }
 
       output.addEventListener('play', () => {
         sample.pause();
@@ -512,12 +537,13 @@
         script.focus();
       });
       script.addEventListener('input', () => {
-        edgeTip.hidden = true;
-        edgePreview.hidden = true;
+        hideEdgePreview();
         updateControls();
       });
       rate.addEventListener('input', updateControls);
       pitch.addEventListener('input', updateControls);
+      region.addEventListener('input', showVoiceAvailability);
+      key.addEventListener('input', showVoiceAvailability);
       speech?.addEventListener('voiceschanged', showVoiceAvailability);
       updateControls();
       showVoiceAvailability();
